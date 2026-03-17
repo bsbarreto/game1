@@ -1,44 +1,44 @@
 import 'package:flame/components.dart';
+import 'package:flame/sprite.dart';
 import 'package:flutter/services.dart';
 import '../game/game1.dart';
 
 enum PlayerState {
-  idleDown,
-  idleUp,
-  idleRight,
-  idleLeft,
-  idleRightDown,
-  idleRightUp,
-  idleLeftDown,
-  idleLeftUp,
+  idleS,
+  idleSE,
+  idleSW,
+  idleNW,
+  idleNE,
+  idleN,
+  idleE,
+  idleW,
   walkingDown,
   walkingUp,
   walkingRight,
   walkingLeft,
-  walkingRightDown,
-  walkingRightUp,
-  walkingLeftDown,
-  walkingLeftUp,
+  dashDown,
+  dashUp,
+  dashRight,
+  dashLeft,
   actionDown,
   actionUp,
   actionRight,
   actionLeft,
-  actionRightDown,
-  actionRightUp,
-  actionLeftDown,
-  actionLeftUp,
 }
 
 class Player extends SpriteAnimationGroupComponent<PlayerState>
     with KeyboardHandler, HasGameReference<Game1> {
-  // Ajuste esse tamanho para o tamanho final que quer que o player apareça na tela
-  // Manteremos a proporção de 48x64 -> 64x85 aproximadamente
-  Player() : super(size: Vector2(48, 64), anchor: Anchor.center);
+  Player() : super(size: Vector2(128, 128), anchor: Anchor.bottomCenter);
 
-  static const double speed = 150.0;
+  static const double baseSpeed = 150.0;
+  static const double dashMultiplier = 2.5;
+  double speed = baseSpeed;
+  
   Vector2 velocity = Vector2.zero();
-  PlayerState lastDirection = PlayerState.idleDown;
+  PlayerState lastDirection = PlayerState.idleS;
+  
   bool isPerformingAction = false;
+  bool isDashing = false;
 
   Future<SpriteAnimation> loadAnim(
     String path,
@@ -52,9 +52,18 @@ class Player extends SpriteAnimationGroupComponent<PlayerState>
       SpriteAnimationData.sequenced(
         amount: frameCount,
         stepTime: stepTime,
-        textureSize: Vector2(48, 64), // Tamanho real de cada quadro
+        textureSize: Vector2(96, 80),
         loop: loop,
       ),
+    );
+  }
+
+  Future<SpriteAnimation> loadSingleIdleFrame(String path, int frameIndex) async {
+    final image = await game.images.load(path);
+    final spriteSheet = SpriteSheet(image: image, srcSize: Vector2(128, 128));
+    return SpriteAnimation.spriteList(
+      [spriteSheet.getSprite(0, frameIndex)], 
+      stepTime: double.infinity,
     );
   }
 
@@ -62,198 +71,80 @@ class Player extends SpriteAnimationGroupComponent<PlayerState>
   Future<void> onLoad() async {
     await super.onLoad();
 
-    // Mapeando a matriz baseada na sua imagem usando SpriteAnimation.fromFrameData
     animations = {
-      PlayerState.idleDown: await loadAnim('character/Idle/idle_down.png', 8),
-      PlayerState.idleUp: await loadAnim('character/Idle/idle_up.png', 8),
-      PlayerState.idleRight: await loadAnim(
-        'character/Idle/idle_right_down.png',
-        8,
-      ), // Reusing RightDown
-      PlayerState.idleLeft: await loadAnim(
-        'character/Idle/idle_left_down.png',
-        8,
-      ), // Reusing LeftDown
-      PlayerState.idleRightDown: await loadAnim(
-        'character/Idle/idle_right_down.png',
-        8,
-      ),
-      PlayerState.idleRightUp: await loadAnim(
-        'character/Idle/idle_right_up.png',
-        8,
-      ),
-      PlayerState.idleLeftDown: await loadAnim(
-        'character/Idle/idle_left_down.png',
-        8,
-      ),
-      PlayerState.idleLeftUp: await loadAnim(
-        'character/Idle/idle_left_up.png',
-        8,
-      ),
+      // New 8-Directional IDLE
+      PlayerState.idleS: await loadSingleIdleFrame('character2/Sprite-0001.png', 0),
+      PlayerState.idleSE: await loadSingleIdleFrame('character2/Sprite-0001.png', 1),
+      PlayerState.idleSW: await loadSingleIdleFrame('character2/Sprite-0001.png', 2),
+      PlayerState.idleNW: await loadSingleIdleFrame('character2/Sprite-0001.png', 3),
+      PlayerState.idleNE: await loadSingleIdleFrame('character2/Sprite-0001.png', 4),
+      PlayerState.idleN: await loadSingleIdleFrame('character2/Sprite-0001.png', 5),
+      PlayerState.idleE: await loadSingleIdleFrame('character2/Sprite-0001.png', 6),
+      PlayerState.idleW: await loadSingleIdleFrame('character2/Sprite-0001.png', 7),
 
-      PlayerState.walkingDown: await loadAnim(
-        'character/Walk/walk_down.png',
-        8,
-      ),
-      PlayerState.walkingUp: await loadAnim('character/Walk/walk_up.png', 8),
-      PlayerState.walkingRight: await loadAnim(
-        'character/Walk/walk_right_down.png',
-        8,
-      ), // Reusing RightDown
-      PlayerState.walkingLeft: await loadAnim(
-        'character/Walk/walk_left_down.png',
-        8,
-      ), // Reusing LeftDown
-      PlayerState.walkingRightDown: await loadAnim(
-        'character/Walk/walk_right_down.png',
-        8,
-      ),
-      PlayerState.walkingRightUp: await loadAnim(
-        'character/Walk/walk_right_up.png',
-        8,
-      ),
-      PlayerState.walkingLeftDown: await loadAnim(
-        'character/Walk/walk_left_down.png',
-        8,
-      ),
-      PlayerState.walkingLeftUp: await loadAnim(
-        'character/Walk/walk_left_up.png',
-        8,
-      ),
+      // We will map old animations to idle states temporarily since user wants to test only idle now
+      PlayerState.walkingDown: await loadSingleIdleFrame('character2/Sprite-0001.png', 0),
+      PlayerState.walkingUp: await loadSingleIdleFrame('character2/Sprite-0001.png', 5),
+      PlayerState.walkingRight: await loadSingleIdleFrame('character2/Sprite-0001.png', 6),
+      PlayerState.walkingLeft: await loadSingleIdleFrame('character2/Sprite-0001.png', 7),
 
-      // 8 frames para animação de pulo (Action)
-      PlayerState.actionDown: await loadAnim(
-        'character/Jump - NEW/Normal/Jump_Down.png',
-        8,
-        stepTime: 0.1,
-        loop: false,
-      ),
-      PlayerState.actionUp: await loadAnim(
-        'character/Jump - NEW/Normal/Jump_Up.png',
-        8,
-        stepTime: 0.1,
-        loop: false,
-      ),
-      PlayerState.actionRight: await loadAnim(
-        'character/Jump - NEW/Normal/Jump_Right_Down.png',
-        8,
-        stepTime: 0.1,
-        loop: false,
-      ), // Reusing RightDown
-      PlayerState.actionLeft: await loadAnim(
-        'character/Jump - NEW/Normal/Jump_Left_Down.png',
-        8,
-        stepTime: 0.1,
-        loop: false,
-      ), // Reusing LeftDown
-      PlayerState.actionRightDown: await loadAnim(
-        'character/Jump - NEW/Normal/Jump_Right_Down.png',
-        8,
-        stepTime: 0.1,
-        loop: false,
-      ),
-      PlayerState.actionRightUp: await loadAnim(
-        'character/Jump - NEW/Normal/Jump_Right_Up.png',
-        8,
-        stepTime: 0.1,
-        loop: false,
-      ),
-      PlayerState.actionLeftDown: await loadAnim(
-        'character/Jump - NEW/Normal/Jump_Left_Down.png',
-        8,
-        stepTime: 0.1,
-        loop: false,
-      ),
-      PlayerState.actionLeftUp: await loadAnim(
-        'character/Jump - NEW/Normal/Jump_Left_Up.png',
-        8,
-        stepTime: 0.1,
-        loop: false,
-      ),
+      PlayerState.dashDown: await loadSingleIdleFrame('character2/Sprite-0001.png', 0),
+      PlayerState.dashUp: await loadSingleIdleFrame('character2/Sprite-0001.png', 5),
+      PlayerState.dashRight: await loadSingleIdleFrame('character2/Sprite-0001.png', 6),
+      PlayerState.dashLeft: await loadSingleIdleFrame('character2/Sprite-0001.png', 7),
+
+      PlayerState.actionDown: await loadSingleIdleFrame('character2/Sprite-0001.png', 0),
+      PlayerState.actionUp: await loadSingleIdleFrame('character2/Sprite-0001.png', 5),
+      PlayerState.actionRight: await loadSingleIdleFrame('character2/Sprite-0001.png', 6),
+      PlayerState.actionLeft: await loadSingleIdleFrame('character2/Sprite-0001.png', 7),
     };
 
-    current = PlayerState.idleDown;
+    current = PlayerState.idleS;
   }
 
   @override
   bool onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
+    if (isPerformingAction) return super.onKeyEvent(event, keysPressed);
+
     velocity.setZero();
+    isDashing = keysPressed.contains(LogicalKeyboardKey.shiftLeft) || keysPressed.contains(LogicalKeyboardKey.shiftRight);
+    speed = isDashing ? baseSpeed * dashMultiplier : baseSpeed;
 
     if (keysPressed.contains(LogicalKeyboardKey.space)) {
-      if (!isPerformingAction) {
-        isPerformingAction = true;
-
-        // Determina a direção da ação baseada na última direção
-        switch (lastDirection) {
-          case PlayerState.idleUp:
-          case PlayerState.walkingUp:
-          case PlayerState.actionUp:
-            current = PlayerState.actionUp;
-            lastDirection = PlayerState.idleUp;
-            break;
-          case PlayerState.idleRightUp:
-          case PlayerState.walkingRightUp:
-          case PlayerState.actionRightUp:
-            current = PlayerState.actionRightUp;
-            lastDirection = PlayerState.idleRightUp;
-            break;
-          case PlayerState.idleLeftUp:
-          case PlayerState.walkingLeftUp:
-          case PlayerState.actionLeftUp:
-            current = PlayerState.actionLeftUp;
-            lastDirection = PlayerState.idleLeftUp;
-            break;
-          case PlayerState.idleRight:
-          case PlayerState.walkingRight:
-          case PlayerState.actionRight:
-            current = PlayerState.actionRight;
-            lastDirection = PlayerState.idleRight;
-            break;
-          case PlayerState.idleLeft:
-          case PlayerState.walkingLeft:
-          case PlayerState.actionLeft:
-            current = PlayerState.actionLeft;
-            lastDirection = PlayerState.idleLeft;
-            break;
-          case PlayerState.idleRightDown:
-          case PlayerState.walkingRightDown:
-          case PlayerState.actionRightDown:
-            current = PlayerState.actionRightDown;
-            lastDirection = PlayerState.idleRightDown;
-            break;
-          case PlayerState.idleLeftDown:
-          case PlayerState.walkingLeftDown:
-          case PlayerState.actionLeftDown:
-            current = PlayerState.actionLeftDown;
-            lastDirection = PlayerState.idleLeftDown;
-            break;
-          default:
-            current = PlayerState.actionDown;
-            lastDirection = PlayerState.idleDown;
-            break;
-        }
-      }
+      isPerformingAction = true;
+      current = PlayerState.actionDown; // Temp fallback
+      return super.onKeyEvent(event, keysPressed);
     }
 
-    if (!isPerformingAction) {
-      if (keysPressed.contains(LogicalKeyboardKey.keyA) ||
-          keysPressed.contains(LogicalKeyboardKey.arrowLeft)) {
-        velocity.x = -1;
-      } else if (keysPressed.contains(LogicalKeyboardKey.keyD) ||
-          keysPressed.contains(LogicalKeyboardKey.arrowRight)) {
-        velocity.x = 1;
-      }
-
-      if (keysPressed.contains(LogicalKeyboardKey.keyW) ||
-          keysPressed.contains(LogicalKeyboardKey.arrowUp)) {
-        velocity.y = -1;
-      } else if (keysPressed.contains(LogicalKeyboardKey.keyS) ||
-          keysPressed.contains(LogicalKeyboardKey.arrowDown)) {
-        velocity.y = 1;
-      }
+    if (keysPressed.contains(LogicalKeyboardKey.keyA) || keysPressed.contains(LogicalKeyboardKey.arrowLeft)) {
+      velocity.x = -1;
+    } else if (keysPressed.contains(LogicalKeyboardKey.keyD) || keysPressed.contains(LogicalKeyboardKey.arrowRight)) {
+      velocity.x = 1;
+    }
+    
+    if (keysPressed.contains(LogicalKeyboardKey.keyW) || keysPressed.contains(LogicalKeyboardKey.arrowUp)) {
+      velocity.y = -1;
+    } else if (keysPressed.contains(LogicalKeyboardKey.keyS) || keysPressed.contains(LogicalKeyboardKey.arrowDown)) {
+      velocity.y = 1;
     }
 
     return super.onKeyEvent(event, keysPressed);
+  }
+
+  PlayerState _getIdleStateFromVelocity(Vector2 v, PlayerState currentLast) {
+    if (v.x == 0 && v.y == 0) return currentLast;
+    
+    if (v.x > 0 && v.y > 0) return PlayerState.idleSE;
+    if (v.x < 0 && v.y > 0) return PlayerState.idleSW;
+    if (v.x < 0 && v.y < 0) return PlayerState.idleNW;
+    if (v.x > 0 && v.y < 0) return PlayerState.idleNE;
+    
+    if (v.x > 0) return PlayerState.idleE;
+    if (v.x < 0) return PlayerState.idleW;
+    if (v.y > 0) return PlayerState.idleS;
+    if (v.y < 0) return PlayerState.idleN;
+    
+    return currentLast;
   }
 
   @override
@@ -265,9 +156,9 @@ class Player extends SpriteAnimationGroupComponent<PlayerState>
       if (ticker != null && ticker.done()) {
         isPerformingAction = false;
         current = lastDirection;
-        ticker.reset(); // Prepara a animação para a próxima vez
+        ticker.reset();
       }
-      return; // Trava o movimento enquanto faz a animação
+      return;
     }
 
     if (!velocity.isZero()) {
@@ -277,41 +168,8 @@ class Player extends SpriteAnimationGroupComponent<PlayerState>
       position.x = position.x.clamp(size.x / 2, mapSize.x - size.x / 2);
       position.y = position.y.clamp(size.y / 2, mapSize.y - size.y / 2);
 
-      // Garantindo que a imagem não esteja rotacionada caso estejamos em transição
-      if (isFlippedHorizontally) {
-        flipHorizontally();
-      }
-
-      // Checa direções combinadas sem espelhar imagem (já temos todas desenhadas)
-      if (velocity.x > 0 && velocity.y < 0) {
-        current = PlayerState.walkingRightUp;
-        lastDirection = PlayerState.idleRightUp;
-      } else if (velocity.x > 0 && velocity.y > 0) {
-        current = PlayerState.walkingRightDown;
-        lastDirection = PlayerState.idleRightDown;
-      } else if (velocity.x < 0 && velocity.y < 0) {
-        current = PlayerState.walkingLeftUp;
-        lastDirection = PlayerState.idleLeftUp;
-      } else if (velocity.x < 0 && velocity.y > 0) {
-        current = PlayerState.walkingLeftDown;
-        lastDirection = PlayerState.idleLeftDown;
-      }
-      // Movimento apenas Horizontal (Usando estados puros)
-      else if (velocity.x > 0) {
-        current = PlayerState.walkingRight;
-        lastDirection = PlayerState.idleRight;
-      } else if (velocity.x < 0) {
-        current = PlayerState.walkingLeft;
-        lastDirection = PlayerState.idleLeft;
-      }
-      // Movimento apenas Vertical
-      else if (velocity.y > 0) {
-        current = PlayerState.walkingDown;
-        lastDirection = PlayerState.idleDown;
-      } else if (velocity.y < 0) {
-        current = PlayerState.walkingUp;
-        lastDirection = PlayerState.idleUp;
-      }
+      lastDirection = _getIdleStateFromVelocity(velocity, lastDirection);
+      current = lastDirection; // Show idle sprite while walking since we don't have walk anims yet
     } else {
       current = lastDirection;
     }

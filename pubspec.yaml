@@ -23,6 +23,9 @@ flutter:
   assets:
     - assets/images/
     - assets/tiles/
-    - assets/images/character/Idle/
-    - assets/images/character/Walk/
-    - "assets/images/character/Jump - NEW/Normal/"
+    - assets/images/character1/IDLE/
+    - assets/images/character2/
+    - assets/images/character1/RUN/
+    - "assets/images/character1/ATTACK 1/"
+    - "assets/images/character1/ATTACK 2/"
+

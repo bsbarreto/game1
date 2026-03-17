@@ -23,6 +23,6 @@ class Game1 extends FlameGame with HasKeyboardHandlerComponents {
 
     world.add(player);
     camera.follow(player);
-    camera.viewfinder.zoom = 5;
+    camera.viewfinder.zoom = 2;
   }
 }
